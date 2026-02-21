@@ -2,195 +2,268 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Clover Hunter 5.0 🍀 | 双核融合版</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Clover Hunter 6.0 🍀 | Live AR</title>
     <style>
-        body { background-color: #121212; color: #e0e0e0; font-family: 'Segoe UI', monospace; text-align: center; margin: 0; padding: 10px; }
-        h1 { color: #00e676; text-shadow: 0 0 10px rgba(0, 230, 118, 0.5); font-weight: 300; letter-spacing: 2px; }
+        /* 移动端优先的沉浸式设计 */
+        body { background-color: #000; color: #fff; font-family: 'Segoe UI', sans-serif; margin: 0; padding: 0; overflow-x: hidden; }
         
-        .main-layout { display: flex; flex-direction: column; align-items: center; gap: 15px; }
+        /* 顶部状态栏 */
+        .header { position: fixed; top: 0; left: 0; width: 100%; height: 50px; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: space-between; padding: 0 15px; box-sizing: border-box; z-index: 100; border-bottom: 1px solid #333; }
+        .header h1 { font-size: 16px; margin: 0; color: #00e676; letter-spacing: 1px; }
+        .status-dot { width: 10px; height: 10px; background: #555; border-radius: 50%; display: inline-block; margin-right: 5px; }
+        .status-dot.active { background: #00e676; box-shadow: 0 0 8px #00e676; animation: blink 1s infinite; }
+
+        /* 主取景器 */
+        .viewport { position: relative; width: 100vw; height: 80vh; background: #111; display: flex; justify-content: center; align-items: center; overflow: hidden; }
         
-        .dashboard { background: #1e1e1e; border: 1px solid #333; border-radius: 4px; padding: 15px; width: 95%; max-width: 1200px; display: flex; flex-wrap: wrap; gap: 20px; justify-content: space-between; box-shadow: 0 0 15px rgba(0,0,0,0.5); }
-        .control-group { display: flex; flex-direction: column; text-align: left; flex: 1; min-width: 250px; }
-        .control-group h4 { margin: 0 0 12px 0; border-bottom: 1px solid #333; padding-bottom: 5px; font-size: 14px; text-transform: uppercase; }
+        /* 视频流 (隐藏，仅用于采集) */
+        #videoInput { position: absolute; opacity: 0; pointer-events: none; }
         
-        .slider-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 12px; color: #aaa; }
-        input[type=range] { flex: 1; margin: 0 10px; height: 4px; border-radius: 2px; }
-        span.val { display: inline-block; width: 35px; text-align: right; color: #fff; font-family: monospace; }
-
-        /* 不同通道用不同颜色标记 */
-        .color-channel h4 { color: #69f0ae; }
-        .color-channel input[type=range] { accent-color: #69f0ae; }
+        /* 绘制层 (显示处理结果) */
+        #canvasOutput { width: 100%; height: 100%; object-fit: contain; }
         
-        .struct-channel h4 { color: #40c4ff; }
-        .struct-channel input[type=range] { accent-color: #40c4ff; }
+        /* 扫描线动画 (增加仪式感 w) */
+        .scanner-line {
+            position: absolute; top: 0; left: 0; width: 100%; height: 2px;
+            background: rgba(0, 230, 118, 0.8);
+            box-shadow: 0 0 10px rgba(0, 230, 118, 0.8);
+            animation: scan 2s linear infinite;
+            pointer-events: none;
+        }
 
-        .fusion-channel h4 { color: #ff4081; }
-        .fusion-channel input[type=range] { accent-color: #ff4081; }
+        /* 底部控制栏 */
+        .controls { position: fixed; bottom: 0; left: 0; width: 100%; background: rgba(20,20,20,0.95); border-top: 1px solid #333; z-index: 100; max-height: 40vh; overflow-y: auto; transition: transform 0.3s; transform: translateY(0); }
+        .controls.collapsed { transform: translateY(calc(100% - 40px)); }
+        
+        .toggle-btn { width: 100%; height: 40px; background: #333; text-align: center; line-height: 40px; font-size: 12px; color: #aaa; cursor: pointer; border-bottom: 1px solid #444; }
+        
+        .panel { padding: 15px; display: flex; flex-wrap: wrap; gap: 15px; }
+        .slider-group { width: 48%; min-width: 140px; }
+        .slider-group label { display: flex; justify-content: space-between; font-size: 11px; color: #ccc; margin-bottom: 5px; }
+        .slider-group input { width: 100%; accent-color: #00e676; height: 4px; background: #444; border-radius: 2px; }
 
-        .container { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; width: 100%; margin-top: 10px; }
-        .canvas-wrapper { border: 1px solid #333; background: #000; padding: 2px; width: 24%; min-width: 200px; position: relative; }
-        .canvas-wrapper h3 { position: absolute; top: 5px; left: 10px; margin: 0; color: rgba(255,255,255,0.9); font-size: 11px; background: rgba(0,0,0,0.6); padding: 2px 5px; border-radius: 3px; pointer-events: none; }
-        canvas { width: 100%; height: auto; display: block; }
-
-        .btn { background: linear-gradient(135deg, #00c853, #64dd17); color: #000; padding: 10px 20px; border: none; border-radius: 2px; cursor: pointer; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; transition: 0.3s; }
-        input[type="file"] { display: none; }
-        #status { color: #00e676; font-weight: bold; }
+        /* 开始按钮 */
+        .start-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 200; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        .big-btn { padding: 15px 40px; font-size: 20px; background: #00e676; color: #000; border: none; border-radius: 30px; font-weight: bold; box-shadow: 0 0 20px rgba(0,230,118,0.4); cursor: pointer; }
+        
+        @keyframes blink { 0% { opacity: 0.5; } 50% { opacity: 1; } 100% { opacity: 0.5; } }
+        @keyframes scan { 0% { top: 0%; } 100% { top: 100%; } }
+        
+        /* 调试信息浮层 */
+        .debug-info { position: absolute; bottom: 50px; left: 10px; font-size: 10px; color: #00e676; font-family: monospace; background: rgba(0,0,0,0.5); padding: 5px; pointer-events: none; }
     </style>
 </head>
 <body>
 
-    <h1>CLOVER HUNTER 5.0 <span style="font-size: 0.5em; color: #888;">// FUSION CORE</span></h1>
-    <p style="font-size: 12px; color: #666;">SYSTEM: <span id="status">INITIALIZING...</span></p>
+    <!-- 启动遮罩 -->
+    <div class="start-overlay" id="startOverlay">
+        <h1 style="color: #00e676; margin-bottom: 20px;">🍀 Clover Hunter 6.0</h1>
+        <p style="color: #aaa; margin-bottom: 40px; text-align: center; padding: 0 20px;">
+            请允许摄像头权限<br>将手机保持在距离草地 15-20cm 处<br>每秒自动扫描一次
+        </p>
+        <button class="big-btn" onclick="startCamera()">启动雷达 (Launch)</button>
+    </div>
 
-    <div class="main-layout">
-        <div class="dashboard">
-            <div class="control-group color-channel">
-                <h4>01. HSV Color Filter (Green Only)</h4>
-                <div class="slider-row"><label>H Min</label><input type="range" id="hMin" min="0" max="180" value="35"><span class="val" id="hMinVal">35</span></div>
-                <div class="slider-row"><label>H Max</label><input type="range" id="hMax" min="0" max="180" value="85"><span class="val" id="hMaxVal">85</span></div>
-                <div class="slider-row"><label>S Min</label><input type="range" id="sMin" min="0" max="255" value="40"><span class="val" id="sMinVal">40</span></div>
-                <div class="slider-row"><label>V Min</label><input type="range" id="vMin" min="0" max="255" value="40"><span class="val" id="vMinVal">40</span></div>
-            </div>
+    <div class="header">
+        <h1>CLOVER HUNTER <span style="font-size:0.8em; opacity:0.7;">// LIVE</span></h1>
+        <div><span class="status-dot" id="statusDot"></span> <span style="font-size:12px;" id="fpsStat">STANDBY</span></div>
+    </div>
 
-            <div class="control-group struct-channel">
-                <h4>02. Structure Filter (Contrast)</h4>
-                <div class="slider-row" title="Block Size: 越小越能切开细节"><label>Block Size</label><input type="range" id="blockSize" min="3" max="101" step="2" value="25"><span class="val" id="blockSizeVal">25</span></div>
-                <div class="slider-row" title="Constant C: 越大缝隙越宽"><label>Const C</label><input type="range" id="constC" min="0" max="30" value="5"><span class="val" id="constCVal">5</span></div>
-                <div class="slider-row"><label class="btn" for="fileInput" style="text-align:center; width:100%; margin:0;">📁 LOAD IMAGE</label><input type="file" id="fileInput" accept="image/*" disabled></div>
-            </div>
+    <div class="viewport">
+        <!-- 原始视频流 -->
+        <video id="videoInput" playsinline webkit-playsinline></video>
+        <!-- 最终输出 (绘制了结果的 Canvas) -->
+        <canvas id="canvasOutput"></canvas>
+        <!-- 扫描线特效 -->
+        <div class="scanner-line"></div>
+        <!-- 调试数据 -->
+        <div class="debug-info" id="debugInfo">Waiting for target...</div>
+    </div>
 
-            <div class="control-group fusion-channel">
-                <h4>03. Fusion & Analysis</h4>
-                <div class="slider-row" title="闭运算：填补叶脉空洞"><label>Close Iter</label><input type="range" id="closeIter" min="0" max="8" value="3"><span class="val" id="closeIterVal">3</span></div>
-                <div class="slider-row" title="实心度：过滤线条"><label>Solidity</label><input type="range" id="solidity" min="0.1" max="1.0" step="0.05" value="0.75"><span class="val" id="solidityVal">0.75</span></div>
-                <div class="slider-row"><label>UR Threshold</label><input type="range" id="fftThresh" min="0.8" max="2.0" step="0.05" value="1.05"><span class="val" id="fftThreshVal">1.05</span></div>
-            </div>
-        </div>
-
-        <div class="container">
-            <div class="canvas-wrapper"><h3>[A] COLOR MASK (HSV)</h3><canvas id="canvasHSV"></canvas></div>
-            <div class="canvas-wrapper"><h3>[B] STRUCT MASK (ADAPTIVE)</h3><canvas id="canvasStruct"></canvas></div>
-            <div class="canvas-wrapper"><h3>[A + B] FUSION (AND + CLOSE)</h3><canvas id="canvasFusion"></canvas></div>
-            <div class="canvas-wrapper"><h3>[FINAL] TARGETING</h3><canvas id="canvasOutput"></canvas></div>
+    <div class="controls collapsed" id="controlsPanel">
+        <div class="toggle-btn" onclick="toggleControls()">⚙️ 参数设置 (星织的黄金配置) ▲</div>
+        <div class="panel">
+            <!-- 预设参数：星织的 Golden Config -->
+            <div class="slider-group"><label>H Min <span>50</span></label><input type="range" id="hMin" min="0" max="180" value="50"></div>
+            <div class="slider-group"><label>H Max <span>85</span></label><input type="range" id="hMax" min="0" max="180" value="85"></div>
+            <div class="slider-group"><label>S Min <span>0</span></label><input type="range" id="sMin" min="0" max="255" value="0"></div>
+            <div class="slider-group"><label>V Min <span>55</span></label><input type="range" id="vMin" min="0" max="255" value="55"></div>
+            
+            <div class="slider-group"><label>Block Size <span>53</span></label><input type="range" id="blockSize" min="3" max="101" step="2" value="53"></div>
+            <div class="slider-group"><label>Const C <span>6</span></label><input type="range" id="constC" min="0" max="20" value="6"></div>
+            
+            <div class="slider-group"><label>Close Iter <span>1</span></label><input type="range" id="closeIter" min="0" max="5" value="1"></div>
+            <div class="slider-group"><label>Solidity <span>0.75</span></label><input type="range" id="solidity" min="0.1" max="1.0" step="0.05" value="0.75"></div>
+            <div class="slider-group"><label>UR Thresh <span>1.55</span></label><input type="range" id="fftThresh" min="1.0" max="2.0" step="0.05" value="1.55"></div>
         </div>
     </div>
 
     <script async src="opencv.js" onload="onOpenCvReady();" type="text/javascript"></script>
 
     <script>
-        let imgElement = new Image();
-        let isReady = false;
-        let cachedSrc = null;
+        let video = document.getElementById('videoInput');
+        let canvasOutput = document.getElementById('canvasOutput');
+        let ctxOutput = canvasOutput.getContext('2d');
+        
+        let isStreaming = false;
+        let isProcessing = false; // 锁，防止处理重叠
+        let lastProcessTime = 0;
+        const PROCESS_INTERVAL = 1000; // 核心设定：每1000ms处理一帧
+
+        // 这里存放我们的处理尺寸 (降维打击，提升性能)
+        const WORK_WIDTH = 640; 
+        let WORK_HEIGHT = 480;
 
         function onOpenCvReady() {
-            document.getElementById('status').innerText = "ONLINE";
-            document.getElementById('status').style.color = "#00e676";
-            document.getElementById('fileInput').disabled = false;
-            isReady = true;
-            bindSliders();
+            document.getElementById('statusDot').style.background = '#ffeb3b'; // Yellow: Ready
         }
 
-        document.getElementById('fileInput').addEventListener('change', (e) => {
-            if (!isReady) return;
-            const file = e.target.files[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = (event) => { imgElement.src = event.target.result; };
-            reader.readAsDataURL(file);
-        });
-
-        imgElement.onload = function() {
-            if (cachedSrc != null) cachedSrc.delete();
-            let originalSrc = cv.imread(imgElement);
-            cachedSrc = new cv.Mat();
-            let scale = 800 / originalSrc.cols;
-            cv.resize(originalSrc, cachedSrc, new cv.Size(800, originalSrc.rows * scale), 0, 0, cv.INTER_AREA);
-            originalSrc.delete();
-            processImage();
-        };
-
-        function bindSliders() {
-            const sliders = ['hMin', 'hMax', 'sMin', 'vMin', 'blockSize', 'constC', 'closeIter', 'solidity', 'fftThresh'];
-            sliders.forEach(id => {
-                let el = document.getElementById(id);
-                el.addEventListener('input', (e) => {
-                    document.getElementById(id + 'Val').innerText = e.target.value;
-                    if (cachedSrc != null) processImage();
+        function startCamera() {
+            document.getElementById('startOverlay').style.display = 'none';
+            
+            // 请求后置摄像头 ('environment')
+            navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: 1280, height: 720 }, audio: false })
+                .then(function(stream) {
+                    video.srcObject = stream;
+                    video.play();
+                    isStreaming = true;
+                    document.getElementById('statusDot').classList.add('active'); // Green Blink
+                    document.getElementById('fpsStat').innerText = "LIVE SCAN";
+                    
+                    // 启动渲染循环
+                    requestAnimationFrame(processVideoLoop);
+                })
+                .catch(function(err) {
+                    console.error("Error starting camera: " + err);
+                    alert("无法启动摄像头，请检查权限或使用 HTTPS/localhost！");
                 });
-            });
         }
 
-        function processImage() {
-            if (!cachedSrc) return;
+        // --- 核心循环 (The Game Loop) ---
+        function processVideoLoop(timestamp) {
+            if (!isStreaming) return;
 
-            // 获取参数
+            // 1. 如果视频还没准备好尺寸，先跳过
+            if (video.videoWidth === 0) {
+                requestAnimationFrame(processVideoLoop);
+                return;
+            }
+
+            // 初始化 Canvas 尺寸 (只执行一次)
+            if (canvasOutput.width !== video.videoWidth) {
+                canvasOutput.width = video.videoWidth;
+                canvasOutput.height = video.videoHeight;
+                // 计算工作流的高度
+                WORK_HEIGHT = Math.round(video.videoHeight * (WORK_WIDTH / video.videoWidth));
+            }
+
+            // 2. 实时绘制视频流到屏幕 (保持 60fps 丝滑预览)
+            // 如果不处理，我们就在这里画原图，保证取景不卡顿
+            if (timestamp - lastProcessTime < PROCESS_INTERVAL) {
+                // 这里我们显示上一帧处理过的结果，或者直接显示原视频？
+                // 为了像"AR"，我们通常显示原视频背景 + 覆盖层。
+                // 但为了Web性能简单，这里我们简单地显示原视频，等处理完了再闪现结果框。
+                // *更高级的做法*：这里只画视频，处理结果存在一个变量里，叠加画上去。
+                
+                // 简单方案：直接用 Video 元素展示背景 (通过 CSS)，Canvas 只画框？
+                // 为了兼容之前的逻辑，我们还是把视频画到 Canvas 上
+                ctxOutput.drawImage(video, 0, 0, canvasOutput.width, canvasOutput.height);
+                
+                // 如果有上一次的检测结果，把它画上去 (实现 AR 效果)
+                if (lastDetectedContours && lastDetectedContours.length > 0) {
+                   drawStoredContours(ctxOutput, video.videoWidth / WORK_WIDTH);
+                }
+            } else {
+                // 3. 触发处理逻辑 (每秒一次)
+                if (!isProcessing) {
+                    isProcessing = true;
+                    // 使用 setTimeout 把繁重的计算扔到下个 tick，防止阻塞 UI
+                    setTimeout(() => {
+                        processOneFrame();
+                        lastProcessTime = timestamp;
+                        isProcessing = false;
+                    }, 0);
+                }
+                // 处理帧的时候也得画背景
+                ctxOutput.drawImage(video, 0, 0, canvasOutput.width, canvasOutput.height);
+            }
+
+            requestAnimationFrame(processVideoLoop);
+        }
+
+        // 存储检测到的目标，用于在 60fps 循环中持续显示
+        let lastDetectedContours = []; // 简单的结构: {rect: [x,y,w,h], type: 'UR'}
+
+        // --- 核心算法 (单帧处理) ---
+        function processOneFrame() {
+            let src = new cv.Mat(WORK_HEIGHT, WORK_WIDTH, cv.CV_8UC4);
+            let cap = new cv.Mat(video.videoHeight, video.videoWidth, cv.CV_8UC4);
+            
+            // 从 video 读取数据
+            let ctx = document.createElement('canvas').getContext('2d');
+            ctx.canvas.width = WORK_WIDTH;
+            ctx.canvas.height = WORK_HEIGHT;
+            ctx.drawImage(video, 0, 0, WORK_WIDTH, WORK_HEIGHT);
+            let imgData = ctx.getImageData(0, 0, WORK_WIDTH, WORK_HEIGHT);
+            src.data.set(imgData.data);
+
+            // 获取用户参数 (你的黄金配置)
             let hMin = parseInt(document.getElementById('hMin').value);
             let hMax = parseInt(document.getElementById('hMax').value);
             let sMin = parseInt(document.getElementById('sMin').value);
             let vMin = parseInt(document.getElementById('vMin').value);
-            
             let blockSize = parseInt(document.getElementById('blockSize').value);
             if (blockSize % 2 === 0) blockSize += 1;
             let C = parseFloat(document.getElementById('constC').value);
             let closeIter = parseInt(document.getElementById('closeIter').value);
-            
             let solidityMin = parseFloat(document.getElementById('solidity').value);
             let fftThresh = parseFloat(document.getElementById('fftThresh').value);
 
-            let dst = cachedSrc.clone();
+            let detected = []; // 临时存储本帧结果
+
+            // --- 算法流水线 5.0 ---
             let hsv = new cv.Mat();
             let maskHSV = new cv.Mat();
-            
             let srcGray = new cv.Mat();
             let maskStruct = new cv.Mat();
-            
             let maskFusion = new cv.Mat();
-            
             let contours = new cv.MatVector();
             let hierarchy = new cv.Mat();
             let M = cv.Mat.ones(3, 3, cv.CV_8U);
 
             try {
-                // --- 通道 A: 颜色过滤 (HSV) ---
-                cv.cvtColor(cachedSrc, hsv, cv.COLOR_RGBA2RGB);
+                // 1. HSV
+                cv.cvtColor(src, hsv, cv.COLOR_RGBA2RGB);
                 cv.cvtColor(hsv, hsv, cv.COLOR_RGB2HSV);
                 let lowGreen = new cv.Mat(hsv.rows, hsv.cols, hsv.type(), [hMin, sMin, vMin, 0]);
                 let highGreen = new cv.Mat(hsv.rows, hsv.cols, hsv.type(), [hMax, 255, 255, 255]);
                 cv.inRange(hsv, lowGreen, highGreen, maskHSV);
                 lowGreen.delete(); highGreen.delete();
 
-                // --- 通道 B: 结构过滤 (Adaptive Threshold) ---
-                // 这里我们不再 INV，直接找亮的作为前景
-                cv.cvtColor(cachedSrc, srcGray, cv.COLOR_RGBA2GRAY);
+                // 2. Adaptive
+                cv.cvtColor(src, srcGray, cv.COLOR_RGBA2GRAY);
                 cv.adaptiveThreshold(srcGray, maskStruct, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY, blockSize, C);
 
-                // --- 融合核心 (Fusion) ---
-                // 只有既是绿色(A) 又是局部亮块(B) 的地方才是叶子！
+                // 3. Fusion
                 cv.bitwise_and(maskHSV, maskStruct, maskFusion);
-
-                // --- 后处理 (Morphology) ---
-                // 就像你说的，边缘加粗/填补空洞，确保是一个完整的形状
-                if (closeIter > 0) {
-                    cv.morphologyEx(maskFusion, maskFusion, cv.MORPH_CLOSE, M, new cv.Point(-1,-1), closeIter);
-                }
-                // 去除小噪点 (开运算)
+                if (closeIter > 0) cv.morphologyEx(maskFusion, maskFusion, cv.MORPH_CLOSE, M, new cv.Point(-1,-1), closeIter);
                 cv.morphologyEx(maskFusion, maskFusion, cv.MORPH_OPEN, M, new cv.Point(-1,-1), 1);
 
-                // --- 分析 ---
+                // 4. Analysis
                 cv.findContours(maskFusion, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+
+                let debugText = `Obj: ${contours.size()}`;
 
                 for (let i = 0; i < contours.size(); ++i) {
                     let cnt = contours.get(i);
                     let area = cv.contourArea(cnt);
                     
-                    if (area < 500 || area > 50000) continue; 
+                    if (area < 100 || area > 10000) continue; // 尺寸也需要根据缩放调整
 
-                    // 实心度校验
                     let hull = new cv.Mat();
                     cv.convexHull(cnt, hull, false, true);
-                    let hullArea = cv.contourArea(hull);
-                    let solidity = area / hullArea;
+                    let solidity = area / cv.contourArea(hull);
                     hull.delete();
 
                     if (solidity < solidityMin) continue;
@@ -200,36 +273,67 @@
                     let cx = moments.m10 / moments.m00;
                     let cy = moments.m01 / moments.m00;
 
-                    // 绘制候选 (半透明青色)
-                    let candidateColor = new cv.Scalar(0, 255, 255, 50); 
-                    cv.drawContours(dst, contours, i, candidateColor, 1, cv.LINE_8, hierarchy, 0);
-
-                    // FFT 判定
                     let isFourLeaf = analyzeCloverShape(cx, cy, cnt, fftThresh);
 
+                    // 存储结果，注意坐标需要还原回原图比例
+                    // 我们只存 bounding box 或者中心点，方便绘制
+                    let rect = cv.boundingRect(cnt);
+                    
                     if (isFourLeaf) {
-                        let color = new cv.Scalar(255, 20, 147, 255); // 亮粉色 UR
-                        cv.drawContours(dst, contours, i, color, 3, cv.LINE_8, hierarchy, 0);
-                        cv.circle(dst, new cv.Point(cx, cy), 4, color, -1);
-                        cv.putText(dst, "UR 4-LEAF", new cv.Point(cx - 30, cy - 10), cv.FONT_HERSHEY_SIMPLEX, 0.6, color, 2);
+                        detected.push({x: rect.x, y: rect.y, w: rect.width, h: rect.height, cx: cx, cy: cy, type: 'UR'});
+                    } else {
+                        // 如果需要显示普通三叶草，取消注释下面这行
+                        // detected.push({x: rect.x, y: rect.y, w: rect.width, h: rect.height, type: 'N'});
                     }
                 }
+                
+                // 更新全局结果
+                lastDetectedContours = detected;
+                document.getElementById('debugInfo').innerText = debugText + ` | UR: ${detected.length}`;
 
-                // 显示 4 个步骤
-                cv.imshow('canvasHSV', maskHSV);
-                cv.imshow('canvasStruct', maskStruct);
-                cv.imshow('canvasFusion', maskFusion);
-                cv.imshow('canvasOutput', dst);
-
-            } catch (err) {
-                console.error(err);
+            } catch(e) {
+                console.error(e);
             } finally {
-                hsv.delete(); maskHSV.delete(); srcGray.delete(); maskStruct.delete(); maskFusion.delete();
-                dst.delete(); M.delete(); contours.delete(); hierarchy.delete();
+                // 内存清理 (非常重要！)
+                src.delete(); cap.delete(); hsv.delete(); maskHSV.delete(); 
+                srcGray.delete(); maskStruct.delete(); maskFusion.delete();
+                contours.delete(); hierarchy.delete(); M.delete();
             }
         }
 
-        // --- 核心 FFT 逻辑保持不变 ---
+        // 在 60fps 循环中绘制红框
+        function drawStoredContours(ctx, scale) {
+            ctx.lineWidth = 3;
+            ctx.font = "bold 20px Arial";
+            
+            lastDetectedContours.forEach(item => {
+                let x = item.x * scale;
+                let y = item.y * scale;
+                let w = item.w * scale;
+                let h = item.h * scale;
+                let cx = item.cx * scale;
+                let cy = item.cy * scale;
+
+                if (item.type === 'UR') {
+                    ctx.strokeStyle = '#ff0055'; // 亮红
+                    ctx.fillStyle = '#ff0055';
+                    ctx.strokeRect(x, y, w, h);
+                    
+                    // 准星
+                    ctx.beginPath();
+                    ctx.moveTo(cx - 10, cy); ctx.lineTo(cx + 10, cy);
+                    ctx.moveTo(cx, cy - 10); ctx.lineTo(cx, cy + 10);
+                    ctx.stroke();
+                    
+                    ctx.fillText("UR! 4-LEAF", x, y - 10);
+                } else {
+                    ctx.strokeStyle = 'rgba(0, 255, 0, 0.3)';
+                    ctx.strokeRect(x, y, w, h);
+                }
+            });
+        }
+
+        // --- FFT 逻辑 (完全沿用) ---
         function analyzeCloverShape(cx, cy, contourMat, threshold) {
             const N = 360;
             let distances = new Array(N).fill(0);
@@ -252,9 +356,7 @@
             let power_3 = calculateSpecificFrequency(distances, 3);
             let power_4 = calculateSpecificFrequency(distances, 4);
             if (power_3 < 0.1) power_3 = 0.1;
-
-            if (power_4 > power_3 * threshold) return true;
-            return false;
+            return (power_4 > power_3 * threshold);
         }
 
         function calculateSpecificFrequency(signal, k) {
@@ -267,6 +369,19 @@
             }
             return Math.sqrt(real * real + imag * imag);
         }
+
+        // UI 交互
+        function toggleControls() {
+            document.getElementById('controlsPanel').classList.toggle('collapsed');
+        }
+        
+        // 绑定滑块更新显示
+        document.querySelectorAll('input[type=range]').forEach(input => {
+            input.addEventListener('input', e => {
+                e.target.parentElement.querySelector('label span').innerText = e.target.value;
+            });
+        });
+
     </script>
 </body>
 </html>
