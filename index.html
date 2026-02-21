@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clover Hunter 1.0 🍀 | 枫 & 星织的专属雷达</title>
+    <style>
+        /* 宅女的极简审美：暗黑模式是程序员的底线！(￣▽￣)" */
+        body { background-color: #1e1e1e; color: #c6d4df; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; text-align: center; margin: 0; padding: 20px; }
+        h1 { color: #8bc34a; text-shadow: 0 0 10px rgba(139, 195, 74, 0.5); }
+        .container { display: flex; justify-content: center; gap: 20px; flex-wrap: wrap; margin-top: 20px; }
+        .canvas-wrapper { border: 2px dashed #444; border-radius: 10px; padding: 10px; background: #2d2d2d; }
+        canvas { max-width: 100%; height: auto; border-radius: 5px; background: #000; }
+        .controls { margin-top: 20px; padding: 15px; background: #252526; border-radius: 8px; display: inline-block; }
+        input[type="file"] { display: none; }
+        .btn { background: #8bc34a; color: #1e1e1e; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 16px; transition: 0.2s; }
+        .btn:hover { background: #9ccc65; transform: scale(1.05); }
+        #status { margin-top: 15px; font-weight: bold; color: #ffeb3b; }
+    </style>
+</head>
+<body>
+
+    <h1>🍀 Clover Hunter 1.0 (Web MVP)</h1>
+    <p>作者: 枫 & 未來星織 | 状态: <span id="status">等待 OpenCV.js 魔法阵启动中... (少女祈祷中🙏)</span></p>
+
+    <div class="controls">
+        <label class="btn" for="fileInput">📁 上传草地照片 (献上祭品)</label>
+        <input type="file" id="fileInput" accept="image/*" disabled>
+    </div>
+
+    <div class="container">
+        <div class="canvas-wrapper">
+            <h3>📷 原始图像 (Input)</h3>
+            <canvas id="canvasInput" width="400" height="300"></canvas>
+        </div>
+        <div class="canvas-wrapper">
+            <h3>🔬 鉴定结果 (Output)</h3>
+            <canvas id="canvasOutput" width="400" height="300"></canvas>
+        </div>
+    </div>
+
+    <!-- 异步加载 OpenCV.js，就像在后台默默下载 Galgame 的语音包一样 w -->
+    <script async src="opencv.js" onload="onOpenCvReady();" type="text/javascript"></script>
+
+    <script>
+        // --- 全局状态 ---
+        let imgElement = new Image();
+        let isReady = false;
+
+        // OpenCV.js 加载完成的回调
+        function onOpenCvReady() {
+            document.getElementById('status').innerText = "魔法阵启动完毕！请上传照片！(✧∇✧)";
+            document.getElementById('status').style.color = "#8bc34a";
+            document.getElementById('fileInput').disabled = false;
+            isReady = true;
+            console.log("[System] OpenCV.js is ready. 枫的底层引擎已加载！");
+        }
+
+        // 监听文件上传事件
+        document.getElementById('fileInput').addEventListener('change', (e) => {
+            if (!isReady) return;
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                imgElement.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+
+        // 图片加载完成后，开始执行核心算法！
+        imgElement.onload = function() {
+            console.log("[System] 开始解析图像数据...");
+            processImage();
+        };
+
+        // ---------------------------------------------------------
+        // 🔮 核心处理管道 (The Processing Pipeline)
+        // 遵循单一职责原则，这里只做流程控制，具体算法拆分到子函数
+        // ---------------------------------------------------------
+        function processImage() {
+            let src = cv.imread(imgElement);
+            let dst = src.clone(); // 用于绘制结果
+            let hsv = new cv.Mat();
+            let mask = new cv.Mat();
+            let contours = new cv.MatVector();
+            let hierarchy = new cv.Mat();
+
+            try {
+                // 1. 颜色分割 (Color Segmentation) - 提取绿色
+                // 注意：OpenCV 的 H 范围是 0-180，S 和 V 是 0-255
+                cv.cvtColor(src, hsv, cv.COLOR_RGBA2RGB);
+                cv.cvtColor(hsv, hsv, cv.COLOR_RGB2HSV);
+                
+                // 你的阈值参数：H[35, 85], S[40, 255], V[40, 255]
+                let lowGreen = new cv.Mat(hsv.rows, hsv.cols, hsv.type(), [35, 40, 40, 0]);
+                let highGreen = new cv.Mat(hsv.rows, hsv.cols, hsv.type(), [85, 255, 255, 255]);
+                cv.inRange(hsv, lowGreen, highGreen, mask);
+
+                // 2. 形态学操作 (Morphological Ops) - 消除杂音，就像给草地除草一样 w
+                let M = cv.Mat.ones(5, 5, cv.CV_8U);
+                cv.morphologyEx(mask, mask, cv.MORPH_OPEN, M); // 开运算：去噪点
+                cv.morphologyEx(mask, mask, cv.MORPH_CLOSE, M); // 闭运算：填补叶片内部空洞
+
+                // 3. 提取轮廓
+                cv.findContours(mask, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+                console.log(`[Radar] 发现 ${contours.size()} 个疑似目标！`);
+
+                // 4. 遍历轮廓，进行 FFT 降维打击！
+                for (let i = 0; i < contours.size(); ++i) {
+                    let cnt = contours.get(i);
+                    let area = cv.contourArea(cnt);
+                    
+                    // 面积校验：太小的噪点直接无视，节约算力
+                    if (area < 500) continue; 
+
+                    // 计算质心 (Centroid)
+                    let moments = cv.moments(cnt, false);
+                    if (moments.m00 === 0) continue; // 防止除以 0 导致宇宙毁灭 Σ(ﾟдﾟ;)
+                    let cx = moments.m10 / moments.m00;
+                    let cy = moments.m01 / moments.m00;
+
+                    // 提取距离信号并进行频域分析
+                    let isFourLeaf = analyzeCloverShape(cx, cy, cnt);
+
+                    // 5. 绘制结果
+                    if (isFourLeaf) {
+                        // 发现四叶草！画上尊贵的红色描边和准星！
+                        let color = new cv.Scalar(255, 0, 0, 255); // RGBA (红)
+                        cv.drawContours(dst, contours, i, color, 3, cv.LINE_8, hierarchy, 0);
+                        cv.circle(dst, new cv.Point(cx, cy), 5, color, -1);
+                        cv.putText(dst, "UR: 4-Leaf!", new cv.Point(cx - 30, cy - 15), cv.FONT_HERSHEY_SIMPLEX, 0.7, color, 2);
+                    } else {
+                        // 普通三叶草，画个低调的绿色
+                        let color = new cv.Scalar(0, 255, 0, 100); 
+                        cv.drawContours(dst, contours, i, color, 1, cv.LINE_8, hierarchy, 0);
+                    }
+                }
+
+                // 显示到 Canvas
+                cv.imshow('canvasInput', src);
+                cv.imshow('canvasOutput', dst);
+
+            } catch (err) {
+                console.error("[Fatal Error] 算法核心发生崩溃，请检查堆栈：", err);
+                alert("呜哇！算法崩溃了！快按 F12 看控制台！orz");
+            } finally {
+                // 内存管理是美少女的必修课！(C++ 的好习惯在 JS 里也要保持)
+                src.delete(); dst.delete(); hsv.delete(); mask.delete();
+                contours.delete(); hierarchy.delete(); lowGreen.delete(); highGreen.delete();
+            }
+        }
+
+        // ---------------------------------------------------------
+        // 📐 核心算法：形状频率分析 (我们之前讨论的降维版 DFT)
+        // ---------------------------------------------------------
+        function analyzeCloverShape(cx, cy, contourMat) {
+            const N = 360;
+            let distances = new Array(N).fill(0);
+            let pointsData = contourMat.data32S; // OpenCV.js 中轮廓点以 [x1,y1, x2,y2...] 存储
+
+            // 1. 极坐标展开 (Distance Profile)
+            for (let j = 0; j < pointsData.length; j += 2) {
+                let px = pointsData[j];
+                let py = pointsData[j+1];
+                let dx = px - cx;
+                let dy = py - cy;
+                
+                let angle = Math.atan2(dy, dx) * (180 / Math.PI);
+                if (angle < 0) angle += 360;
+                let idx = Math.floor(angle) % 360;
+                
+                let dist = Math.sqrt(dx * dx + dy * dy);
+                distances[idx] = Math.max(distances[idx], dist);
+            }
+
+            // 插值填补空缺角度 (简单的前向填充，防止有些角度没有采样到点)
+            let lastVal = distances.find(d => d > 0) || 0;
+            for(let i=0; i<N; i++) {
+                if(distances[i] === 0) distances[i] = lastVal;
+                else lastVal = distances[i];
+            }
+
+            // 2. 定向爆破计算频率能量
+            let power_3 = calculateSpecificFrequency(distances, 3);
+            let power_4 = calculateSpecificFrequency(distances, 4);
+
+            // 3. 判定阈值 (这里是炼金术的精髓，可能需要根据你的照片调参！)
+            const THRESHOLD = 1.25; 
+            
+            if (power_4 > power_3 * THRESHOLD) {
+                console.log(`[UR 掉落] 发现四叶草！ p4=${power_4.toFixed(1)}, p3=${power_3.toFixed(1)}, ratio=${(power_4/power_3).toFixed(2)}`);
+                return true;
+            }
+            return false;
+        }
+
+        function calculateSpecificFrequency(signal, k) {
+            let real = 0, imag = 0;
+            const N = signal.length;
+            for (let n = 0; n < N; n++) {
+                let theta = (2 * Math.PI * k * n) / N;
+                real += signal[n] * Math.cos(theta);
+                imag -= signal[n] * Math.sin(theta);
+            }
+            return Math.sqrt(real * real + imag * imag);
+        }
+    </script>
+</body>
+</html>
